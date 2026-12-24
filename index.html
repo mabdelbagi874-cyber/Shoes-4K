@@ -112,8 +112,15 @@
         }
 
         .btn-icon:hover { border-color: var(--primary); background: #FFFFFF; }
+        .btn-icon:disabled { opacity: 0.6; cursor: not-allowed; }
 
-        /* مخفي افتراضياً ويظهر فقط مع #admin-4k2026 */
+        .btn-gh-publish {
+            background: var(--primary);
+            color: #FFFFFF;
+            border-color: var(--primary);
+        }
+        .btn-gh-publish:hover { background: #27272A; color: #FFFFFF; }
+
         .btn-demo {
             display: none;
             background: #FEF9EE;
@@ -391,6 +398,20 @@
         .form-group label { display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 4px; }
         .form-group input, .form-group select { width: 100%; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 8px; font-family: inherit; font-size: 0.9rem; }
 
+        .gh-box {
+            background: #F4F4F5;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px;
+            margin-top: 14px;
+        }
+        .gh-status {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 6px;
+            min-height: 18px;
+        }
+
         .manage-list { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; padding-left: 4px; }
         .manage-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-main); }
         .manage-row img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
@@ -613,11 +634,30 @@
                 <span data-i18n="publishProdBtn">نشر الحذاء في المعرض</span>
             </button>
 
-            <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="button" class="btn-icon" onclick="exportProductsJson()">
-                    <i class="ri-download-2-line"></i>
-                    <span>تصدير products.json لرفعه على GitHub</span>
-                </button>
+            <div class="gh-box">
+                <div class="form-group" style="margin-bottom:8px;">
+                    <label for="ghTokenInput">رمز GitHub الشخصي (Fine-grained Token — يُحفظ محلياً فقط)</label>
+                    <input type="password" id="ghTokenInput" placeholder="github_pat_..." dir="ltr" autocomplete="off">
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn-icon" onclick="saveGitHubToken()">
+                        <i class="ri-key-2-line"></i>
+                        <span>حفظ الرمز محلياً</span>
+                    </button>
+                    <button type="button" class="btn-icon" onclick="clearGitHubToken()">
+                        <i class="ri-delete-bin-6-line"></i>
+                        <span>مسح الرمز</span>
+                    </button>
+                    <button type="button" class="btn-icon btn-gh-publish" id="ghPublishBtn" onclick="publishProductsToGitHub()">
+                        <i class="ri-upload-cloud-2-line"></i>
+                        <span>حفظ ونشر على GitHub</span>
+                    </button>
+                    <button type="button" class="btn-icon" onclick="exportProductsJson()">
+                        <i class="ri-download-2-line"></i>
+                        <span>تصدير products.json</span>
+                    </button>
+                </div>
+                <div class="gh-status" id="ghStatusText"></div>
             </div>
 
             <hr style="border:0; border-top:1px solid #E4E4E7; margin:20px 0 14px;">
@@ -635,8 +675,16 @@
             whatsappNumber: "249992334601",
             adminHash: "#admin-4k2026",
             currencyAr: "ج.س",
-            currencyEn: "SDG"
+            currencyEn: "SDG",
+            github: {
+                owner: "mabdelbagi874-cyber",
+                repo: "Shoes-4K",
+                branch: "main",
+                path: "products.json"
+            }
         };
+
+        const GH_TOKEN_KEY = 'shoes_4k_gh_token_v1';
 
         const COLOR_PRESETS = {
             "أسود": "#111111", "black": "#111111",
@@ -729,6 +777,121 @@
 
         function saveProducts() {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+        }
+
+        function getGitHubToken() {
+            return localStorage.getItem(GH_TOKEN_KEY) || '';
+        }
+
+        function setGitHubStatus(msg, isError = false) {
+            const el = document.getElementById('ghStatusText');
+            if (!el) return;
+            el.textContent = msg;
+            el.style.color = isError ? 'var(--danger)' : '#15803D';
+        }
+
+        function syncGitHubTokenInput() {
+            const input = document.getElementById('ghTokenInput');
+            if (!input) return;
+            const saved = getGitHubToken();
+            input.value = saved;
+            setGitHubStatus(saved ? 'الرمز محفوظ محلياً على هذا الجهاز.' : 'أدخل رمز GitHub ثم اضغط «حفظ ونشر على GitHub».');
+        }
+
+        function saveGitHubToken() {
+            const input = document.getElementById('ghTokenInput');
+            const token = (input?.value || '').trim();
+            if (!token) {
+                setGitHubStatus('أدخل الرمز أولاً قبل الحفظ.', true);
+                return;
+            }
+            localStorage.setItem(GH_TOKEN_KEY, token);
+            setGitHubStatus('تم حفظ الرمز محلياً ✓');
+            showToast('تم حفظ الرمز محلياً ✓');
+        }
+
+        function clearGitHubToken() {
+            localStorage.removeItem(GH_TOKEN_KEY);
+            const input = document.getElementById('ghTokenInput');
+            if (input) input.value = '';
+            setGitHubStatus('تم مسح الرمز من هذا الجهاز.');
+            showToast('تم مسح الرمز ✓');
+        }
+
+        function utf8ToBase64(text) {
+            const bytes = new TextEncoder().encode(text);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary);
+        }
+
+        async function publishProductsToGitHub() {
+            const input = document.getElementById('ghTokenInput');
+            const token = ((input?.value || '').trim() || getGitHubToken()).trim();
+            if (!token) {
+                setGitHubStatus('الرمز غير موجود. أدخل Fine-grained Token بصلاحية Contents: Read and write.', true);
+                showToast('أدخل رمز GitHub أولاً');
+                return;
+            }
+            localStorage.setItem(GH_TOKEN_KEY, token);
+
+            const { owner, repo, branch, path } = STORE_CONFIG.github;
+            const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+            const btn = document.getElementById('ghPublishBtn');
+            if (btn) btn.disabled = true;
+            setGitHubStatus('جاري التحقق من نسخة products.json على GitHub...');
+
+            try {
+                let sha = undefined;
+                const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+
+                if (getRes.ok) {
+                    const existing = await getRes.json();
+                    sha = existing.sha;
+                } else if (getRes.status !== 404) {
+                    const errBody = await getRes.json().catch(() => ({}));
+                    throw new Error(errBody.message || `تعذر قراءة الملف (${getRes.status})`);
+                }
+
+                const jsonContent = JSON.stringify(products, null, 2) + '\n';
+                const body = {
+                    message: `Update ${path} from shoes 4K admin`,
+                    content: utf8ToBase64(jsonContent),
+                    branch
+                };
+                if (sha) body.sha = sha;
+
+                const putRes = await fetch(apiUrl, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json',
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(body)
+                });
+
+                const putData = await putRes.json().catch(() => ({}));
+                if (!putRes.ok) {
+                    throw new Error(putData.message || `فشل النشر (${putRes.status})`);
+                }
+
+                const commitSha = (putData.commit?.sha || '').slice(0, 7);
+                setGitHubStatus(`تم النشر على GitHub بنجاح ✓ (${commitSha || 'updated'})`);
+                showToast('تم نشر products.json على GitHub ✓');
+            } catch (err) {
+                setGitHubStatus(`فشل النشر: ${err.message}`, true);
+                showToast('فشل النشر على GitHub');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         function parseSizes(rawText, fallbackSizes) {
@@ -1025,6 +1188,7 @@
         function openAdminModal() {
             if (window.location.hash !== STORE_CONFIG.adminHash) return;
             document.getElementById('adminModal').classList.add('open');
+            syncGitHubTokenInput();
             renderManageList();
         }
         function closeAdminModal() { document.getElementById('adminModal').classList.remove('open'); }
@@ -1063,7 +1227,7 @@
             document.getElementById('newProdSizes').value = '';
             document.getElementById('newProdColors').value = '';
             document.getElementById('newProdImg').value = '';
-            showToast(currentLang === 'ar' ? "تمت إضافة الحذاء ✓" : "Shoe added ✓");
+            showToast(currentLang === 'ar' ? "تمت إضافة الحذاء ✓ (اضغط حفظ ونشر على GitHub)" : "Shoe added ✓");
         }
 
         function renderManageList() {
